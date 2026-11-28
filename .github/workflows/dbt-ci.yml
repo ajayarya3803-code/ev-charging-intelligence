@@ -1,0 +1,79 @@
+
+name: EV Charging Platform - dbt CI
+
+on:
+  push:
+    branches:
+      - main
+
+  pull_request:
+    branches:
+      - main
+
+  workflow_dispatch:
+
+jobs:
+  dbt-validation:
+
+    name: Validate dbt Project
+
+    runs-on: ubuntu-latest
+
+    steps:
+
+      # Step 1: Checkout repository
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # Step 2: Setup Python
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      # Step 3: Install dbt Databricks adapter
+      - name: Install dbt dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install "dbt-databricks>=1.9,<2.0"
+
+      # Step 4: Create temporary dbt profile
+      # Credentials are placeholders because CI only parses
+      # the project and does not connect to Azure Databricks.
+      - name: Configure dbt profile
+        run: |
+          mkdir -p "$RUNNER_TEMP/dbt"
+
+          cat > "$RUNNER_TEMP/dbt/profiles.yml" <<'EOF'
+          ev_charging_dbt:
+            target: dev
+            outputs:
+              dev:
+                type: databricks
+                catalog: dbw_ev_charging_dev
+                schema: staging
+                host: https://placeholder.azuredatabricks.net
+                http_path: /sql/1.0/warehouses/placeholder
+                token: placeholder
+                threads: 4
+          EOF
+
+      # Step 5: Install dbt packages
+      - name: Install dbt packages
+        run: |
+          dbt deps \
+            --project-dir ev_charging_dbt \
+            --profiles-dir "$RUNNER_TEMP/dbt"
+
+      # Step 6: Validate project and model configuration
+      - name: Parse dbt project
+        run: |
+          dbt parse \
+            --project-dir ev_charging_dbt \
+            --profiles-dir "$RUNNER_TEMP/dbt" \
+            --no-partial-parse
+
+      # Step 7: Report success
+      - name: Validation completed
+        run: |
+          echo "dbt project validation completed successfully."
